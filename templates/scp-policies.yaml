@@ -1,0 +1,184 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Service Control Policies for PCI DSS Compliance'
+
+Parameters:
+  OrganizationId:
+    Type: String
+    Description: AWS Organizations ID
+    
+  TargetOUIds:
+    Type: CommaDelimitedList
+    Description: List of Organizational Unit IDs to attach policies
+    Default: ""
+
+Resources:
+  # Deny Unencrypted S3 Buckets
+  DenyUnencryptedS3Policy:
+    Type: AWS::Organizations::Policy
+    Properties:
+      Name: DenyUnencryptedS3Buckets
+      Description: Prevent creation of unencrypted S3 buckets
+      Type: SERVICE_CONTROL_POLICY
+      Content: |
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DenyUnencryptedS3Buckets",
+              "Effect": "Deny",
+              "Action": [
+                "s3:CreateBucket"
+              ],
+              "Resource": "*",
+              "Condition": {
+                "Bool": {
+                  "s3:x-amz-server-side-encryption": "false"
+                }
+              }
+            },
+            {
+              "Sid": "DenyUnencryptedS3Objects",
+              "Effect": "Deny",
+              "Action": [
+                "s3:PutObject"
+              ],
+              "Resource": "*",
+              "Condition": {
+                "StringNotEquals": {
+                  "s3:x-amz-server-side-encryption": ["AES256", "aws:kms"]
+                }
+              }
+            }
+          ]
+        }
+
+  # Deny Public RDS Instances
+  DenyPublicRDSPolicy:
+    Type: AWS::Organizations::Policy
+    Properties:
+      Name: DenyPublicRDSInstances
+      Description: Prevent creation of publicly accessible RDS instances
+      Type: SERVICE_CONTROL_POLICY
+      Content: |
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DenyPublicRDSInstances",
+              "Effect": "Deny",
+              "Action": [
+                "rds:CreateDBInstance",
+                "rds:ModifyDBInstance"
+              ],
+              "Resource": "*",
+              "Condition": {
+                "Bool": {
+                  "rds:db-instance-publicly-accessible": "true"
+                }
+              }
+            }
+          ]
+        }
+
+  # Require MFA for Sensitive Actions
+  RequireMFAPolicy:
+    Type: AWS::Organizations::Policy
+    Properties:
+      Name: RequireMFAForSensitiveActions
+      Description: Require MFA for sensitive operations
+      Type: SERVICE_CONTROL_POLICY
+      Content: |
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "RequireMFAForSensitiveActions",
+              "Effect": "Deny",
+              "Action": [
+                "iam:DeleteUser",
+                "iam:DeleteRole",
+                "iam:DeletePolicy",
+                "ec2:TerminateInstances",
+                "rds:DeleteDBInstance"
+              ],
+              "Resource": "*",
+              "Condition": {
+                "BoolIfExists": {
+                  "aws:MultiFactorAuthPresent": "false"
+                }
+              }
+            }
+          ]
+        }
+
+  # Deny Unencrypted EBS Volumes
+  DenyUnencryptedEBSPolicy:
+    Type: AWS::Organizations::Policy
+    Properties:
+      Name: DenyUnencryptedEBSVolumes
+      Description: Prevent creation of unencrypted EBS volumes
+      Type: SERVICE_CONTROL_POLICY
+      Content: |
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DenyUnencryptedEBSVolumes",
+              "Effect": "Deny",
+              "Action": [
+                "ec2:CreateVolume",
+                "ec2:RunInstances"
+              ],
+              "Resource": "*",
+              "Condition": {
+                "Bool": {
+                  "ec2:Encrypted": "false"
+                }
+              }
+            }
+          ]
+        }
+
+  # Restrict Security Group Rules
+  RestrictSecurityGroupsPolicy:
+    Type: AWS::Organizations::Policy
+    Properties:
+      Name: RestrictSecurityGroups
+      Description: Prevent overly permissive security group rules
+      Type: SERVICE_CONTROL_POLICY
+      Content: |
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DenyOpenSecurityGroups",
+              "Effect": "Deny",
+              "Action": [
+                "ec2:AuthorizeSecurityGroupIngress",
+                "ec2:AuthorizeSecurityGroupEgress"
+              ],
+              "Resource": "*",
+              "Condition": {
+                "IpAddress": {
+                  "aws:SourceIp": "0.0.0.0/0"
+                },
+                "ForAllValues:StringEquals": {
+                  "ec2:FromPort": ["22", "3389"]
+                }
+              }
+            }
+          ]
+        }
+
+Outputs:
+  DenyUnencryptedS3PolicyId:
+    Description: ID of the Deny Unencrypted S3 Policy
+    Value: !Ref DenyUnencryptedS3Policy
+    
+  DenyPublicRDSPolicyId:
+    Description: ID of the Deny Public RDS Policy
+    Value: !Ref DenyPublicRDSPolicy
+    
+  RequireMFAPolicyId:
+    Description: ID of the Require MFA Policy
+    Value: !Ref RequireMFAPolicy

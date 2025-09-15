@@ -1,0 +1,14 @@
+[
+  {
+    "ParameterKey": "ConfigBucketName",
+    "ParameterValue": "pci-config-bucket-unique-name"
+  },
+  {
+    "ParameterKey": "OrganizationId", 
+    "ParameterValue": "o-example123456"
+  },
+  {
+    "ParameterKey": "TargetOUIds",
+    "ParameterValue": "ou-root-example123,ou-prod-example456"
+  }
+]

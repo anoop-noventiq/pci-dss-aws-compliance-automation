@@ -1,0 +1,147 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'AWS Config Rules for PCI DSS Compliance'
+
+Parameters:
+  ConfigBucketName:
+    Type: String
+    Description: S3 bucket for Config delivery channel
+    Default: !Sub 'aws-config-${AWS::AccountId}-${AWS::Region}'
+
+Resources:
+  # Config Service Role
+  ConfigServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: config.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWS_ConfigServiceRolePolicy
+
+  # Config Delivery Channel
+  ConfigDeliveryChannel:
+    Type: AWS::Config::DeliveryChannel
+    Properties:
+      Name: pci-compliance-delivery-channel
+      S3BucketName: !Ref ConfigBucket
+
+  # Config Configuration Recorder
+  ConfigurationRecorder:
+    Type: AWS::Config::ConfigurationRecorder
+    Properties:
+      Name: pci-compliance-recorder
+      RoleARN: !GetAtt ConfigServiceRole.Arn
+      RecordingGroup:
+        AllSupported: true
+        IncludeGlobalResourceTypes: true
+
+  # S3 Bucket for Config
+  ConfigBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref ConfigBucketName
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  # S3 Bucket Server Side Encryption Enabled
+  S3BucketSSEEnabledRule:
+    Type: AWS::Config::ConfigRule
+    Properties:
+      ConfigRuleName: s3-bucket-server-side-encryption-enabled
+      Source:
+        Owner: AWS
+        SourceIdentifier: S3_BUCKET_SERVER_SIDE_ENCRYPTION_ENABLED
+    DependsOn: ConfigurationRecorder
+
+  # RDS Storage Encrypted
+  RDSStorageEncryptedRule:
+    Type: AWS::Config::ConfigRule
+    Properties:
+      ConfigRuleName: rds-storage-encrypted
+      Source:
+        Owner: AWS
+        SourceIdentifier: RDS_STORAGE_ENCRYPTED
+    DependsOn: ConfigurationRecorder
+
+  # Root Access Key Check
+  RootAccessKeyCheckRule:
+    Type: AWS::Config::ConfigRule
+    Properties:
+      ConfigRuleName: root-access-key-check
+      Source:
+        Owner: AWS
+        SourceIdentifier: ROOT_ACCESS_KEY_CHECK
+    DependsOn: ConfigurationRecorder
+
+  # MFA Enabled for IAM Console Access
+  MFAEnabledRule:
+    Type: AWS::Config::ConfigRule
+    Properties:
+      ConfigRuleName: mfa-enabled-for-iam-console-access
+      Source:
+        Owner: AWS
+        SourceIdentifier: MFA_ENABLED_FOR_IAM_CONSOLE_ACCESS
+    DependsOn: ConfigurationRecorder
+
+  # CloudTrail Enabled
+  CloudTrailEnabledRule:
+    Type: AWS::Config::ConfigRule
+    Properties:
+      ConfigRuleName: cloudtrail-enabled
+      Source:
+        Owner: AWS
+        SourceIdentifier: CLOUD_TRAIL_ENABLED
+    DependsOn: ConfigurationRecorder
+
+  # EBS Encryption By Default
+  EBSEncryptionByDefaultRule:
+    Type: AWS::Config::ConfigRule
+    Properties:
+      ConfigRuleName: ec2-ebs-encryption-by-default
+      Source:
+        Owner: AWS
+        SourceIdentifier: EC2_EBS_ENCRYPTION_BY_DEFAULT
+    DependsOn: ConfigurationRecorder
+
+  # Security Group SSH Restricted
+  SecurityGroupSSHRestrictedRule:
+    Type: AWS::Config::ConfigRule
+    Properties:
+      ConfigRuleName: incoming-ssh-disabled
+      Source:
+        Owner: AWS
+        SourceIdentifier: INCOMING_SSH_DISABLED
+    DependsOn: ConfigurationRecorder
+
+  # IAM Password Policy
+  IAMPasswordPolicyRule:
+    Type: AWS::Config::ConfigRule
+    Properties:
+      ConfigRuleName: iam-password-policy
+      Source:
+        Owner: AWS
+        SourceIdentifier: IAM_PASSWORD_POLICY
+      InputParameters: |
+        {
+          "RequireUppercaseCharacters": "true",
+          "RequireLowercaseCharacters": "true",
+          "RequireSymbols": "true",
+          "RequireNumbers": "true",
+          "MinimumPasswordLength": "8"
+        }
+    DependsOn: ConfigurationRecorder
+
+Outputs:
+  ConfigServiceRoleArn:
+    Description: ARN of the Config Service Role
+    Value: !GetAtt ConfigServiceRole.Arn
+    
+  ConfigBucketName:
+    Description: Name of the Config S3 bucket
+    Value: !Ref ConfigBucket
